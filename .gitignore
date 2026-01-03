@@ -12,6 +12,12 @@ dist
 dist-ssr
 *.local
 
+# Environment variables (CRITICAL - contains Supabase keys)
+.env
+.env.local
+.env.production
+.env.*.local
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
@@ -22,3 +28,16 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Build and cache
+.cache
+.parcel-cache
+.vite
+
+# Testing
+coverage
+.nyc_output
+
+# Misc
+.turbo
+*.tsbuildinfo
