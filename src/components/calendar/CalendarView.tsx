@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import type { Database } from '@/types/database'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
@@ -15,9 +16,13 @@ interface DailySummary {
 }
 
 export default function CalendarView() {
+    const navigate = useNavigate()
     const [currentDate, setCurrentDate] = useState(new Date())
     const [dailySummaries, setDailySummaries] = useState<Record<string, DailySummary>>({})
     const [loading, setLoading] = useState(true)
+    const [selectedDate, setSelectedDate] = useState<string | null>(null)
+    const [transactions, setTransactions] = useState<Transaction[]>([])
+    const [longPressTimer, setLongPressTimer] = useState<number | null>(null)
 
     const year = currentDate.getFullYear()
     const month = currentDate.getMonth()
@@ -85,22 +90,19 @@ export default function CalendarView() {
                 }
             })
 
-            // 할부 집계 (시작일의 일자에 매월 monthly_amount 추가)
+            // 할부 집계 (매월 1일에 monthly_amount 추가)
             installments?.forEach((inst) => {
                 const startDate = new Date(inst.start_date)
                 const endDate = new Date(inst.end_date)
-                const currentMonthDate = new Date(year, month, startDate.getDate())
+                const currentMonthFirstDay = new Date(year, month, 1)
 
                 // 현재 월이 할부 기간 내인지 확인
-                if (currentMonthDate >= startDate && currentMonthDate <= endDate) {
-                    const dayOfMonth = startDate.getDate()
-                    if (dayOfMonth <= lastDay) {
-                        const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(dayOfMonth).padStart(2, '0')}`
-                        if (!summaries[dateStr]) {
-                            summaries[dateStr] = { income: 0, expense: 0 }
-                        }
-                        summaries[dateStr].expense += inst.monthly_amount
+                if (currentMonthFirstDay >= startDate && currentMonthFirstDay <= endDate) {
+                    const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-01`
+                    if (!summaries[dateStr]) {
+                        summaries[dateStr] = { income: 0, expense: 0 }
                     }
+                    summaries[dateStr].expense += inst.monthly_amount
                 }
             })
 
@@ -109,6 +111,103 @@ export default function CalendarView() {
             console.error('Error fetching calendar data:', error)
         } finally {
             setLoading(false)
+        }
+    }
+
+    const fetchDateTransactions = async (dateStr: string) => {
+        try {
+            const { data: userData } = await supabase.auth.getUser()
+            if (!userData.user) return
+
+            const date = new Date(dateStr)
+            const dayOfMonth = date.getDate()
+
+            // 1. 일반 거래 내역
+            const { data: transactionData, error: transError } = await supabase
+                .from('transactions')
+                .select('*, categories(name)')
+                .eq('date', dateStr)
+                .order('created_at', { ascending: false })
+
+            if (transError) throw transError
+
+            // 2. 고정 수입/지출 (해당 날짜와 일치하는 것)
+            const { data: recurringData } = await supabase
+                .from('recurring_items')
+                .select('*')
+                .eq('day_of_month', dayOfMonth)
+                .eq('active', true)
+
+            // 3. 할부 (1일인 경우만)
+            const { data: installmentData } = await supabase
+                .from('installments')
+                .select('*')
+                .eq('active', true)
+
+            // 할부 필터링 (현재 월이 할부 기간 내인지 확인)
+            const validInstallments = installmentData?.filter(inst => {
+                const startDate = new Date(inst.start_date)
+                const endDate = new Date(inst.end_date)
+                const currentMonthFirstDay = new Date(date.getFullYear(), date.getMonth(), 1)
+
+                return dayOfMonth === 1 &&
+                    currentMonthFirstDay >= startDate &&
+                    currentMonthFirstDay <= endDate
+            }) || []
+
+            // 모든 내역 합치기
+            const allTransactions = [
+                ...(transactionData || []).map(t => ({
+                    ...t,
+                    source: 'transaction' as const
+                })),
+                ...(recurringData || []).map(r => ({
+                    id: `recurring-${r.id}`,
+                    amount: r.amount,
+                    type: r.type,
+                    categories: { name: r.description },
+                    description: r.description,
+                    source: 'recurring' as const
+                })),
+                ...validInstallments.map(i => ({
+                    id: `installment-${i.id}`,
+                    amount: i.monthly_amount,
+                    type: 'expense' as const,
+                    categories: { name: i.description },
+                    description: i.description,
+                    source: 'installment' as const
+                }))
+            ]
+
+            setTransactions(allTransactions)
+        } catch (error) {
+            console.error('Error fetching transactions:', error)
+        }
+    }
+
+    const handleDateClick = (dateStr: string) => {
+        setSelectedDate(dateStr)
+        fetchDateTransactions(dateStr)
+    }
+
+    const handleMouseDown = (dateStr: string) => {
+        const timer = setTimeout(() => {
+            navigate(`/add-transaction?date=${dateStr}`)
+        }, 500) // 500ms long press
+        setLongPressTimer(timer)
+    }
+
+    const handleMouseUp = () => {
+        if (longPressTimer) {
+            clearTimeout(longPressTimer)
+            setLongPressTimer(null)
+        }
+    }
+
+    const handleMouseLeave = () => {
+        if (longPressTimer) {
+            clearTimeout(longPressTimer)
+            setLongPressTimer(null)
         }
     }
 
@@ -286,7 +385,14 @@ export default function CalendarView() {
                             return (
                                 <div
                                     key={day}
-                                    className={`h-13 rounded border p-1 text-center ${isToday ? 'border-blue-500 bg-blue-50' : 'border-gray-200'
+                                    onClick={() => handleDateClick(dateStr)}
+                                    onMouseDown={() => handleMouseDown(dateStr)}
+                                    onMouseUp={handleMouseUp}
+                                    onMouseLeave={handleMouseLeave}
+                                    onTouchStart={() => handleMouseDown(dateStr)}
+                                    onTouchEnd={handleMouseUp}
+                                    className={`h-13 rounded border p-1 text-center cursor-pointer transition-colors hover:bg-gray-50 ${selectedDate === dateStr ? 'border-green-500 bg-green-50' :
+                                        isToday ? 'border-blue-500 bg-blue-50' : 'border-gray-200'
                                         }`}
                                 >
                                     <div className="text-xs font-bold mb-0.5">{day}</div>
@@ -306,6 +412,45 @@ export default function CalendarView() {
                     </div>
                 )}
             </CardContent>
+
+            {/* 선택된 날짜의 내역 리스트 */}
+            {selectedDate && transactions.length > 0 && (
+                <div className="px-4 pb-4">
+                    <div className="bg-gray-50 rounded-lg p-3">
+                        <div className="space-y-1.5">
+                            {transactions.map((transaction: any) => (
+                                <div
+                                    key={transaction.id}
+                                    className="flex items-center justify-between py-2 px-3 bg-white rounded-lg shadow-sm"
+                                >
+                                    <div className="flex items-center gap-2">
+                                        {transaction.source === 'recurring' && (
+                                            <span className="text-[10px] px-1.5 py-0.5 bg-green-100 text-green-700 rounded">
+                                                고정
+                                            </span>
+                                        )}
+                                        {transaction.source === 'installment' && (
+                                            <span className="text-[10px] px-1.5 py-0.5 bg-purple-100 text-purple-700 rounded">
+                                                할부
+                                            </span>
+                                        )}
+                                        <span className="text-sm text-gray-700">
+                                            {transaction.categories?.name || transaction.description || '미분류'}
+                                        </span>
+                                    </div>
+                                    <div className={`text-sm font-semibold ${transaction.type === 'income'
+                                            ? 'text-blue-600'
+                                            : 'text-red-600'
+                                        }`}>
+                                        {transaction.type === 'income' ? '+' : '-'}
+                                        {transaction.amount.toLocaleString()}원
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            )}
         </Card>
     )
 }

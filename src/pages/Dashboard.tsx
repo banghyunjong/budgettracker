@@ -28,39 +28,45 @@ export default function Dashboard() {
             </header>
 
             {/* Main Content */}
-            <main className="mx-auto max-w-4xl p-4 sm:p-6">
+            <main className="mx-auto max-w-4xl p-4 sm:p-6 pb-20">
                 {/* 캘린더 */}
                 <CalendarView />
+            </main>
 
-                {/* 빠른 액션 */}
-                <div className="mt-6 grid gap-3 sm:grid-cols-2">
+            {/* 하단 아이콘 네비게이션 */}
+            <div className="fixed bottom-0 left-0 right-0 bg-white border-t shadow-lg">
+                <div className="mx-auto max-w-4xl flex justify-around items-center py-3">
+                    <Link
+                        to="/add-transaction"
+                        className="flex flex-col items-center gap-1 px-4 py-2 rounded-lg transition-colors hover:bg-gray-100"
+                    >
+                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-500 text-white shadow-md">
+                            <span className="text-2xl font-light">+</span>
+                        </div>
+                        <span className="text-xs text-gray-700">입력</span>
+                    </Link>
+
                     <Link
                         to="/budget"
-                        className="flex items-center gap-3 rounded-lg border bg-white p-4 shadow-sm transition-shadow hover:shadow-md"
+                        className="flex flex-col items-center gap-1 px-4 py-2 rounded-lg transition-colors hover:bg-gray-100"
                     >
-                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-green-100 text-green-600">
-                            <Settings size={20} />
+                        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-green-100 text-green-600">
+                            <Settings size={18} />
                         </div>
-                        <div>
-                            <h3 className="font-semibold">예산 관리</h3>
-                            <p className="text-xs text-gray-600">고정 항목 및 카테고리 설정</p>
-                        </div>
+                        <span className="text-xs text-gray-700">예산관리</span>
                     </Link>
 
                     <Link
                         to="/admin"
-                        className="flex items-center gap-3 rounded-lg border bg-white p-4 shadow-sm transition-shadow hover:shadow-md"
+                        className="flex flex-col items-center gap-1 px-4 py-2 rounded-lg transition-colors hover:bg-gray-100"
                     >
-                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 text-blue-600">
-                            <UserCog size={20} />
+                        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-100 text-blue-600">
+                            <UserCog size={18} />
                         </div>
-                        <div>
-                            <h3 className="font-semibold">관리자</h3>
-                            <p className="text-xs text-gray-600">사용자 관리</p>
-                        </div>
+                        <span className="text-xs text-gray-700">관리자</span>
                     </Link>
                 </div>
-            </main>
+            </div>
         </div>
     )
 }
