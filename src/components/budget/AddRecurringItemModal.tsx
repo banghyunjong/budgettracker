@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react'
 import { useForm } from 'react-hook-form'
-import { Loader2 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { useFamilyStore } from '@/store/familyStore'
+import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
     Dialog,
@@ -31,7 +32,7 @@ type Category = Database['public']['Tables']['categories']['Row']
 
 interface AddRecurringItemModalProps {
     open: boolean
-    onOpenChange: (open: boolean) => void
+    onClose: () => void
     onSuccess: () => void
 }
 
@@ -45,9 +46,10 @@ interface FormData {
 
 export default function AddRecurringItemModal({
     open,
-    onOpenChange,
+    onClose,
     onSuccess,
 }: AddRecurringItemModalProps) {
+    const { getFamilyId } = useFamilyStore()
     const [categories, setCategories] = useState<Category[]>([])
     const [loading, setLoading] = useState(false)
 
@@ -71,22 +73,46 @@ export default function AddRecurringItemModal({
     }, [open, selectedType])
 
     const fetchCategories = async () => {
-        const { data } = await supabase
-            .from('categories')
-            .select('*')
-            .eq('type', selectedType) // Filter by Income/Expense
+        try {
+            console.log('Fetching categories for type:', selectedType)
 
-        if (data) setCategories(data)
+            const { data, error } = await supabase
+                .from('categories')
+                .select('*')
+                .eq('type', selectedType)
+                .order('name')
+
+            console.log('Categories query result:', { data, error })
+
+            if (error) {
+                console.error('Error fetching categories:', error)
+                alert('카테고리 로드 중 오류: ' + error.message)
+                return
+            }
+
+            if (data) {
+                console.log('Setting categories:', data)
+                setCategories(data)
+            }
+        } catch (err) {
+            console.error('Unexpected error:', err)
+        }
     }
 
     const onSubmit = async (data: FormData) => {
         setLoading(true)
         try {
-            const { data: userData } = await supabase.auth.getUser()
-            if (!userData.user) throw new Error('No user')
+            const familyId = getFamilyId()
+            console.log('Current family ID:', familyId)
+
+            if (!familyId) {
+                alert('가족이 설정되지 않았습니다. 관리자 페이지에서 가족을 생성하거나, 페이지를 새로고침해주세요.')
+                setLoading(false)
+                return
+            }
 
             const { error } = await supabase.from('recurring_items').insert({
-                user_id: userData.user.id,
+                family_id: familyId,
                 type: data.type,
                 amount: Number(data.amount),
                 category_id: data.category_id,
@@ -98,7 +124,7 @@ export default function AddRecurringItemModal({
             if (error) throw error
 
             onSuccess()
-            onOpenChange(false)
+            onClose()
             form.reset()
         } catch (error) {
             console.error('Error adding item:', error)
@@ -109,7 +135,7 @@ export default function AddRecurringItemModal({
     }
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
+        <Dialog open={open} onOpenChange={onClose}>
             <DialogContent className="sm:max-w-[425px]">
                 <DialogHeader>
                     <DialogTitle>Add Fixed Item</DialogTitle>

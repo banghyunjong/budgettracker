@@ -164,7 +164,7 @@ export default function RecurringItemsManager() {
 
             <AddRecurringItemModal
                 open={modalOpen}
-                onOpenChange={setModalOpen}
+                onClose={() => setModalOpen(false)}
                 onSuccess={fetchItems}
             />
         </Card>

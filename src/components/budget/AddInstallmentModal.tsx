@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { Loader2 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { useFamilyStore } from '@/store/familyStore'
 import { Button } from '@/components/ui/button'
 import {
     Dialog,
@@ -49,6 +50,7 @@ export default function AddInstallmentModal({
     onOpenChange,
     onSuccess,
 }: AddInstallmentModalProps) {
+    const { getFamilyId } = useFamilyStore()
     const [loading, setLoading] = useState(false)
     const [categories, setCategories] = useState<Category[]>([])
 
@@ -95,11 +97,11 @@ export default function AddInstallmentModal({
     const onSubmit = async (data: FormData) => {
         setLoading(true)
         try {
-            const { data: userData } = await supabase.auth.getUser()
-            if (!userData.user) throw new Error('No user')
+            const familyId = getFamilyId()
+            if (!familyId) throw new Error('No family')
 
             const { error } = await supabase.from('installments').insert({
-                user_id: userData.user.id,
+                family_id: familyId,
                 description: data.description || null,
                 category_id: data.category_id || null,
                 total_amount: Number(data.total_amount),

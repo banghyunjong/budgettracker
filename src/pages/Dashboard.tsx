@@ -1,27 +1,32 @@
+import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuthStore } from '@/store/authStore'
-import { Settings, UserCog, LogOut } from 'lucide-react'
+import { useFamilyStore } from '@/store/familyStore'
+import { Settings, UserCog, LogOut, Calculator } from 'lucide-react'
 import CalendarView from '@/components/calendar/CalendarView'
 
 export default function Dashboard() {
     const { user, signOut } = useAuthStore()
+    const { loadFamily } = useFamilyStore()
+
+    useEffect(() => {
+        loadFamily()
+    }, [])
 
     return (
         <div className="min-h-screen bg-gray-50">
             {/* Header */}
-            <header className="sticky top-0 z-10 border-b bg-white shadow-sm">
-                <div className="flex items-center justify-between px-3 py-3 sm:px-4 sm:py-4">
-                    <h1 className="text-lg font-bold sm:text-2xl">가계부</h1>
-                    <div className="flex items-center gap-2 sm:gap-4">
-                        <span className="hidden max-w-[150px] truncate text-sm text-gray-600 sm:inline sm:max-w-none">
-                            {user?.email}
-                        </span>
+            <header className="sticky top-0 z-10 bg-white shadow-sm">
+                <div className="mx-auto flex max-w-4xl items-center justify-between p-4">
+                    <h1 className="text-xl font-bold">가계부</h1>
+                    <div className="flex items-center gap-2">
+                        <span className="text-sm text-gray-600">{user?.email}</span>
                         <button
                             onClick={() => signOut()}
-                            className="flex items-center gap-1.5 rounded bg-red-500 px-3 py-1.5 text-sm text-white hover:bg-red-600 sm:gap-2 sm:px-4 sm:py-2"
+                            className="rounded-full p-2 hover:bg-gray-100"
+                            aria-label="로그아웃"
                         >
-                            <LogOut size={16} className="sm:h-[18px] sm:w-[18px]" />
-                            <span className="hidden sm:inline">로그아웃</span>
+                            <LogOut size={20} />
                         </button>
                     </div>
                 </div>
@@ -47,13 +52,23 @@ export default function Dashboard() {
                     </Link>
 
                     <Link
+                        to="/budget-management"
+                        className="flex flex-col items-center gap-1 px-4 py-2 rounded-lg transition-colors hover:bg-gray-100"
+                    >
+                        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-purple-100 text-purple-600">
+                            <Calculator size={18} />
+                        </div>
+                        <span className="text-xs text-gray-700">예산관리</span>
+                    </Link>
+
+                    <Link
                         to="/budget"
                         className="flex flex-col items-center gap-1 px-4 py-2 rounded-lg transition-colors hover:bg-gray-100"
                     >
                         <div className="flex h-8 w-8 items-center justify-center rounded-full bg-green-100 text-green-600">
                             <Settings size={18} />
                         </div>
-                        <span className="text-xs text-gray-700">예산관리</span>
+                        <span className="text-xs text-gray-700">고정내역</span>
                     </Link>
 
                     <Link

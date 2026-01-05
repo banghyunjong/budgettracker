@@ -258,22 +258,72 @@ export default function CalendarView() {
         setCurrentDate(new Date(year, month + delta, 1))
     }
 
-    // 샘플 예산 잔액 데이터 생성 (나중에 실제 데이터로 대체)
-    const generateSampleBudgetData = () => {
-        const lastDay = new Date(year, month + 1, 0).getDate()
-        const data: number[] = []
-        let balance = 100 // 100만원 시작
+    // 실제 예산 데이터 생성
+    const generateBudgetData = async () => {
+        try {
+            const { data: userData } = await supabase.auth.getUser()
+            if (!userData.user) return []
 
-        for (let i = 1; i <= lastDay; i++) {
-            // 랜덤하게 감소하는 패턴
-            balance -= Math.random() * 3
-            data.push(Math.max(balance, 0))
+            // 확정된 월별 예산 조회
+            const { data: budgetData, error } = await supabase
+                .from('monthly_budgets')
+                .select('total_budget, confirmed')
+                .eq('year', year)
+                .eq('month', month + 1)
+                .eq('confirmed', true)
+                .maybeSingle()
+
+            if (error) {
+                console.error('Budget query error:', error)
+                return []
+            }
+
+            if (!budgetData) {
+                // 확정된 예산이 없으면 빈 배열 반환
+                return []
+            }
+
+            const lastDay = new Date(year, month + 1, 0).getDate()
+            const data: number[] = []
+            let balance = budgetData.total_budget
+
+            // 월초부터 월말까지 일별 잔액 계산
+            for (let day = 1; day <= lastDay; day++) {
+                const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+                const summary = dailySummaries[dateStr] || { income: 0, expense: 0 }
+
+                // 일반 거래만 반영 (고정지출/할부는 이미 예산에 포함됨)
+                // 당일 거래만 조회
+                const { data: dayTransactions } = await supabase
+                    .from('transactions')
+                    .select('amount, type')
+                    .eq('date', dateStr)
+
+                const dayIncome = dayTransactions?.filter(t => t.type === 'income')
+                    .reduce((sum, t) => sum + t.amount, 0) || 0
+                const dayExpense = dayTransactions?.filter(t => t.type === 'expense')
+                    .reduce((sum, t) => sum + t.amount, 0) || 0
+
+                balance = balance - dayExpense + dayIncome
+                data.push(Math.max(balance, 0))
+            }
+
+            return data
+        } catch (error) {
+            console.error('Error generating budget data:', error)
+            return []
         }
-        return data
     }
 
-    const budgetData = generateSampleBudgetData()
-    const maxBudget = Math.max(...budgetData)
+    const [budgetData, setBudgetData] = useState<number[]>([])
+
+    useEffect(() => {
+        if (!loading && Object.keys(dailySummaries).length > 0) {
+            generateBudgetData().then(data => setBudgetData(data))
+        }
+    }, [loading, dailySummaries, year, month])
+
+    const maxBudget = Math.max(...budgetData, 1)
 
     return (
         <Card className="w-full">
@@ -285,8 +335,8 @@ export default function CalendarView() {
                 <div className="flex gap-2">
                     {/* Y축 (잔액) */}
                     <div className="flex flex-col justify-between text-[9px] text-gray-500 h-24 py-1">
-                        <span>{maxBudget.toFixed(0)}만</span>
-                        <span>{(maxBudget / 2).toFixed(0)}만</span>
+                        <span>{formatAmount(maxBudget)}</span>
+                        <span>{formatAmount(maxBudget / 2)}</span>
                         <span>0</span>
                     </div>
 
@@ -439,8 +489,8 @@ export default function CalendarView() {
                                         </span>
                                     </div>
                                     <div className={`text-sm font-semibold ${transaction.type === 'income'
-                                            ? 'text-blue-600'
-                                            : 'text-red-600'
+                                        ? 'text-blue-600'
+                                        : 'text-red-600'
                                         }`}>
                                         {transaction.type === 'income' ? '+' : '-'}
                                         {transaction.amount.toLocaleString()}원
